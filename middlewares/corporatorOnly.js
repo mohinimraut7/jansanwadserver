@@ -1,11 +1,20 @@
 const User = require("../models/user");
 const { isCorporatorRole } = require("../utils/roles");
 
+// Meeting Department HO (उदा. @inw20) सर्व सभा हाताळतो — त्यालाही Home Page च्या सर्व meetings (General Body + Standing Committee) दिसतात
+const MEETING_DEPARTMENTS = ["meeting department", "meeting department ho", "सभा विभाग", "सभा विभाग मु.का."];
+const isMeetingDepartment = (u) =>
+  MEETING_DEPARTMENTS.includes(String(u?.departmentName || "").trim().toLowerCase());
+
 // auth middleware नंतर वापरा. Role token वरून नाही, DB मधून तपासतो.
 const corporatorOnly = async (req, res, next) => {
   try {
     const user = await User.findById(req.user.id)
-      .select("role isGeneralBodyMember isStandingCommitteeMember").lean();
+      .select("role departmentName isGeneralBodyMember isStandingCommitteeMember").lean();
+    if (user && isMeetingDepartment(user)) {
+      req.corporator = { ...user, isGeneralBodyMember: true, isStandingCommitteeMember: true };
+      return next();
+    }
     if (!user || !isCorporatorRole(user.role)) {
       return res.status(403).json({ success: false, message: "Corporator access only ❌" });
     }
