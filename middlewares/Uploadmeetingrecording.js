@@ -383,20 +383,26 @@ const storage = new CloudinaryStorage({
     else                                                                                                   format = undefined;
 
     const isAgendaFile = isImage || isPdf || isWord || isExcel;
+    const isSubjectFile = file.fieldname === "subjectFiles"; // विषयाची PDF
 
     return {
-      folder:        isAgendaFile ? "jan-sanwad/agenda-files" : "jan-sanwad/meeting-recordings",
+      folder:        isSubjectFile ? "jan-sanwad/subject-files" : isAgendaFile ? "jan-sanwad/agenda-files" : "jan-sanwad/meeting-recordings",
       resource_type,
       type:          "upload",
       access_mode:   "public",   // ← हे add करा
       ...(format ? { format } : {}),
-      public_id:     (isAgendaFile ? "agenda_file_" : "meeting_rec_")
+      public_id:     (isSubjectFile ? "subject_file_" : isAgendaFile ? "agenda_file_" : "meeting_rec_")
                      + Date.now() + "_" + Math.round(Math.random() * 1e9),
     };
   },
 });
 
 const fileFilter = (req, file, cb) => {
+  // विषयासाठी फक्त PDF
+  if (file.fieldname === "subjectFiles") {
+    if (file.mimetype === "application/pdf") return cb(null, true);
+    return cb(new Error("Subject साठी फक्त PDF file allowed ❌"), false);
+  }
   const allowedTypes = [
     // Audio / Video (meeting recordings)
     "audio/webm", "video/webm", "audio/mp4", "video/mp4",
@@ -423,6 +429,7 @@ const upload = multer({
   { name: "meetingRecording",     maxCount: 1  },
   { name: "meetingRecordingBlob", maxCount: 1  },
   { name: "agendaFiles",          maxCount: 12 },
+  { name: "subjectFiles",         maxCount: 5  },
 ]);
 
 module.exports = upload;

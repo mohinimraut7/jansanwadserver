@@ -431,6 +431,7 @@ const Meeting = require("../models/Meeting");
 const User    = require("../models/user");
 const { isCorporatorRole, normalizeRole, normalizeDesignation } = require("../utils/roles");
 const { logSubjectChanges } = require("../utils/subjectLog");
+const { isMayorOrDeputy } = require("../utils/mayorRole");
 const cloudinary = require("../config/cloudinary"); // ← हे add करा
 
 
@@ -444,8 +445,9 @@ const getCouncillorMeetingTypes = async (req) => {
     if (!token) return null;
     const decoded = require("jsonwebtoken").verify(token, process.env.JWT_SECRET);
     if (!isCorporatorRole(decoded?.role)) return null;
-    const user = await User.findById(decoded.id).select("role isGeneralBodyMember isStandingCommitteeMember").lean();
+    const user = await User.findById(decoded.id).select("role designation isGeneralBodyMember isStandingCommitteeMember").lean();
     if (!user || !isCorporatorRole(user.role)) return null;
+    if (isMayorOrDeputy(user)) return null; // Deputy Mayor (role corporator) → सर्व meetings (View only)
     const types = [];
     if (user.isGeneralBodyMember !== false) types.push("General Body");
     if (user.isStandingCommitteeMember)     types.push("Standing Committee");
@@ -760,6 +762,20 @@ const updateSubject = async (req, res) => {
 
     const before = await Meeting.findOne({ "subjects.subjectId": subject_id }).lean();
 
+    // ✅ विषयाची PDF — जुन्या (existingSubjectFiles) + नवीन upload केलेल्या (meeting agenda सारखेच)
+    //    existingSubjectFiles पाठवले नसतील आणि नवीन file नसेल तर जुन्या PDF तशाच राहतात
+    const newSubjectFiles = (req.files?.subjectFiles || []).map(f => f.path);
+    let subjectFilesSet = {};
+    if (req.body.existingSubjectFiles !== undefined || newSubjectFiles.length > 0) {
+      let existingSubjectFiles = [];
+      if (req.body.existingSubjectFiles !== undefined) {
+        try { existingSubjectFiles = JSON.parse(req.body.existingSubjectFiles || "[]"); } catch {}
+      } else {
+        existingSubjectFiles = before?.subjects?.find(s => s.subjectId === subject_id)?.subjectFiles || [];
+      }
+      subjectFilesSet = { "subjects.$.subjectFiles": [...existingSubjectFiles, ...newSubjectFiles].slice(0, 5) };
+    }
+
     const meeting = await Meeting.findOneAndUpdate(
       { "subjects.subjectId": subject_id },
       {
@@ -769,6 +785,7 @@ const updateSubject = async (req, res) => {
           "subjects.$.decisionInMeeting": subjectData.decisionInMeeting,
           "subjects.$.tagTo":             subjectData.tagTo,
           "subjects.$.actionTaken":       subjectData.actionTaken,  // ← हे missing होते
+          ...subjectFilesSet,
         },
       },
       { new: true, runValidators: true }
@@ -806,7 +823,8 @@ const getMeetingProgress = async (req, res) => {
     let scope;
     let meetings = [];
 
-    if (FULL_ACCESS_ROLES.includes(role)) {
+    if (FULL_ACCESS_ROLES.includes(role) || isMayorOrDeputy(user)) {
+      // Mayor / Deputy Mayor → Home Page वरील analytics साठी सर्व meetings
       scope = { type: "all" };
       meetings = await Meeting.find({}).sort({ meetingDate: -1, createdAt: -1 }).lean();
 

@@ -138,6 +138,8 @@ const meetingSchema = new mongoose.Schema(
     },
      tagTo: [String],
      actionTaken: { type: String, trim: true, default: null },
+     // विषयाशी संबंधित PDF (meeting agenda सारखेच Cloudinary URLs)
+     subjectFiles: { type: [String], default: [] },
   }
 ],
 

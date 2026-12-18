@@ -48,6 +48,7 @@ const Meeting = require("../models/Meeting");
 const SubjectLog = require("../models/SubjectLog");
 const User = require("../models/user");
 const { isCorporatorRole } = require("../utils/roles");
+const { isMayorOrDeputy } = require("../utils/mayorRole");
 
 const FULL_ACCESS_ROLES = ["Super Admin", "Guardian Minister", "Mayor", "Admin"];
 
@@ -60,10 +61,9 @@ const isMeetingDepartment = (user) =>
 const canView = (user, meeting, subject) => {
   if (FULL_ACCESS_ROLES.includes(user.role)) return true;
   if (isMeetingDepartment(user)) return true;
-  if (!isCorporatorRole(user.role)) return (subject.tagTo || []).includes(user.departmentName);
-  return meeting.meetingType === "Standing Committee"
-    ? Boolean(user.isStandingCommitteeMember)
-    : user.isGeneralBodyMember !== false;
+  if (isMayorOrDeputy(user)) return true; // Mayor / Deputy Mayor → Activity Log दिसतो
+  if (isCorporatorRole(user.role)) return false; // नगरसेवक → Subject Activity Log दाखवायचा नाही
+  return (subject.tagTo || []).includes(user.departmentName);
 };
 
 // GET /api/subjectLogs/:meetingId/:subjectId — नवीन नोंद आधी
